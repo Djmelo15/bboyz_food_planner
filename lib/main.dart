@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'database_helper.dart';
 
 void main() {
   runApp(const BboyzApp());
@@ -32,8 +33,31 @@ class BboyzApp extends StatelessWidget {
   }
 }
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  List<Map<String, dynamic>> foodItems = [];
+
+  Future<void> loadFoodItems() async {
+    final items = await DatabaseHelper.instance.getFoodItems();
+
+    if (!mounted) return;
+
+    setState(() {
+      foodItems = items;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    loadFoodItems();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,39 +69,36 @@ class HomeScreen extends StatelessWidget {
         ),
         centerTitle: true,
       ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.lunch_dining,
-              size: 90,
-              color: Color(0xFFE53935),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'BBOYZ',
-              style: TextStyle(
-                fontSize: 36,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
+      body: foodItems.isEmpty
+          ? const Center(
+        child: CircularProgressIndicator(),
+      )
+          : ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: foodItems.length,
+        itemBuilder: (context, index) {
+          final item = foodItems[index];
+
+          return Card(
+            color: const Color(0xFF292929),
+            margin: const EdgeInsets.only(bottom: 10),
+            child: ListTile(
+              leading: const Icon(
+                Icons.fastfood,
+                color: Color(0xFFE53935),
+              ),
+              title: Text(item['name']),
+              subtitle: Text(item['category']),
+              trailing: Text(
+                '\$${(item['price_cents'] / 100).toStringAsFixed(2)}',
+                style: const TextStyle(
+                  color: Color(0xFFFFB300),
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
-            const SizedBox(height: 10),
-            const Text(
-              'The Burger Architects',
-              style: TextStyle(
-                fontSize: 16,
-                color: Colors.white70,
-              ),
-            ),
-            const SizedBox(height: 30),
-            const Text(
-              'Plan your meals. Stay on budget.',
-              style: TextStyle(fontSize: 16),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
