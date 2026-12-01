@@ -1,6 +1,8 @@
 
 import 'package:flutter/material.dart';
 import 'database_helper.dart';
+import 'create_plan_screen.dart';
+import 'saved_plans_screen.dart';
 
 void main() {
   runApp(const BboyzApp());
@@ -18,10 +20,10 @@ class BboyzApp extends StatelessWidget {
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF181818),
         primaryColor: const Color(0xFFE53935),
-        colorScheme: ColorScheme.dark(
-          primary: const Color(0xFFE53935),
-          secondary: const Color(0xFFFFB300),
-          surface: const Color(0xFF292929),
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFFE53935),
+          secondary: Color(0xFFFFB300),
+          surface: Color(0xFF292929),
         ),
         appBarTheme: const AppBarTheme(
           backgroundColor: Color(0xFF181818),
@@ -68,11 +70,23 @@ class _HomeScreenState extends State<HomeScreen> {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.history),
+            tooltip: 'Saved Plans',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const SavedPlansScreen(),
+                ),
+              );
+            },
+          ),
+        ],
       ),
       body: foodItems.isEmpty
-          ? const Center(
-        child: CircularProgressIndicator(),
-      )
+          ? const Center(child: CircularProgressIndicator())
           : ListView.builder(
         padding: const EdgeInsets.all(16),
         itemCount: foodItems.length,
@@ -99,6 +113,19 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           );
         },
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const CreatePlanScreen(),
+            ),
+          );
+        },
+        backgroundColor: const Color(0xFFE53935),
+        icon: const Icon(Icons.add),
+        label: const Text('Create Food Plan'),
       ),
     );
   }

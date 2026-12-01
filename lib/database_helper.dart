@@ -1,3 +1,4 @@
+
 import 'menu_data.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
@@ -58,13 +59,71 @@ class DatabaseHelper {
         FOREIGN KEY (food_item_id) REFERENCES food_items (id)
       )
     ''');
+
     for (final item in menuItems) {
       await db.insert('food_items', item);
     }
   }
+
   Future<List<Map<String, dynamic>>> getFoodItems() async {
     final db = await instance.database;
-
     return await db.query('food_items', orderBy: 'category, name');
+  }
+
+  Future<List<Map<String, dynamic>>> getOrderPlans() async {
+    final db = await instance.database;
+
+    return await db.query(
+      'order_plans',
+      orderBy: 'order_date DESC, id DESC',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getOrderPlanItems(int planId) async {
+    final db = await instance.database;
+
+    return await db.rawQuery('''
+    SELECT
+      food_items.name,
+      food_items.category,
+      food_items.price_cents,
+      order_plan_items.quantity
+    FROM order_plan_items
+    INNER JOIN food_items
+      ON order_plan_items.food_item_id = food_items.id
+    WHERE order_plan_items.order_plan_id = ?
+    ORDER BY food_items.category, food_items.name
+  ''', [planId]);
+  }
+
+
+
+  Future<int> saveOrderPlan({
+    required String orderDate,
+    required int targetBudget,
+    required int totalCost,
+    required Map<int, int> selectedQuantities,
+  }) async {
+    final db = await instance.database;
+
+    return await db.transaction((txn) async {
+      final planId = await txn.insert('order_plans', {
+        'order_date': orderDate,
+        'target_budget': targetBudget,
+        'total_cost': totalCost,
+      });
+
+      for (final entry in selectedQuantities.entries) {
+        if (entry.value > 0) {
+          await txn.insert('order_plan_items', {
+            'order_plan_id': planId,
+            'food_item_id': entry.key,
+            'quantity': entry.value,
+          });
+        }
+      }
+
+      return planId;
+    });
   }
 }
