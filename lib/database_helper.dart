@@ -70,6 +70,47 @@ class DatabaseHelper {
     return await db.query('food_items', orderBy: 'category, name');
   }
 
+  Future<int> updateFoodItem({
+    required int id,
+    required String name,
+    required String category,
+    required int priceCents,
+  }) async {
+    final db = await instance.database;
+
+    return await db.update(
+      'food_items',
+      {
+        'name': name,
+        'category': category,
+        'price_cents': priceCents,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteFoodItem(int id) async {
+    final db = await instance.database;
+
+    final existingPlans = await db.query(
+      'order_plan_items',
+      where: 'food_item_id = ?',
+      whereArgs: [id],
+    );
+
+    if (existingPlans.isNotEmpty) {
+      return -1;
+    }
+
+    return await db.delete(
+      'food_items',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+
   Future<List<Map<String, dynamic>>> getOrderPlans() async {
     final db = await instance.database;
 
@@ -78,6 +119,18 @@ class DatabaseHelper {
       orderBy: 'order_date DESC, id DESC',
     );
   }
+
+  Future<List<Map<String, dynamic>>> getOrderPlansByDate(String date) async {
+    final db = await instance.database;
+
+    return await db.query(
+      'order_plans',
+      where: 'order_date = ?',
+      whereArgs: [date],
+      orderBy: 'id DESC',
+    );
+  }
+
 
   Future<List<Map<String, dynamic>>> getOrderPlanItems(int planId) async {
     final db = await instance.database;

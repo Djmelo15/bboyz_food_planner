@@ -15,7 +15,7 @@ class BboyzApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'BBOYZ Food Planner',
+      title: 'BBOYZ FOOD PLANNER',
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF181818),
@@ -45,6 +45,10 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<Map<String, dynamic>> foodItems = [];
 
+  final TextEditingController nameController = TextEditingController();
+  final TextEditingController categoryController = TextEditingController();
+  final TextEditingController priceController = TextEditingController();
+
   Future<void> loadFoodItems() async {
     final items = await DatabaseHelper.instance.getFoodItems();
 
@@ -59,6 +63,163 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     loadFoodItems();
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    categoryController.dispose();
+    priceController.dispose();
+    super.dispose();
+  }
+
+  Future<void> editFoodItem(Map<String, dynamic> item) async {
+    nameController.text = item['name'];
+    categoryController.text = item['category'];
+    priceController.text =
+        (item['price_cents'] / 100).toStringAsFixed(2);
+
+    final formKey = GlobalKey<FormState>();
+
+    final shouldSave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Edit Food Item'),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: nameController,
+                    decoration: const InputDecoration(
+                      labelText: 'Food Name',
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Enter a food name';
+                      }
+                      return null;
+                    },
+                  ),
+                  TextFormField(
+                    controller: categoryController,
+                    decoration: const InputDecoration(
+                      labelText: 'Category',
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Enter a category';
+                      }
+                      return null;
+                    },
+                  ),
+                  TextFormField(
+                    controller: priceController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Price',
+                      prefixText: '\$',
+                    ),
+                    validator: (value) {
+                      final price = double.tryParse(value ?? '');
+
+                      if (price == null || price <= 0) {
+                        return 'Enter a valid price';
+                      }
+
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(dialogContext, true);
+                }
+              },
+              child: const Text('Save Changes'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (shouldSave == true) {
+      final priceCents =
+      (double.parse(priceController.text) * 100).round();
+
+      await DatabaseHelper.instance.updateFoodItem(
+        id: item['id'],
+        name: nameController.text.trim(),
+        category: categoryController.text.trim(),
+        priceCents: priceCents,
+      );
+
+      await loadFoodItems();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Food item updated successfully')),
+      );
+    }
+  }
+
+  Future<void> deleteFoodItem(Map<String, dynamic> item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Delete Food Item'),
+          content: Text('Are you sure you want to delete ${item['name']}?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+              ),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true) return;
+
+    final result =
+    await DatabaseHelper.instance.deleteFoodItem(item['id']);
+
+    await loadFoodItems();
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result == -1
+              ? 'Cannot delete this item because it is used in a saved plan.'
+              : 'Food item deleted successfully',
+        ),
+      ),
+    );
   }
 
   @override
@@ -103,12 +264,36 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               title: Text(item['name']),
               subtitle: Text(item['category']),
-              trailing: Text(
-                '\$${(item['price_cents'] / 100).toStringAsFixed(2)}',
-                style: const TextStyle(
-                  color: Color(0xFFFFB300),
-                  fontWeight: FontWeight.bold,
-                ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '\$${(item['price_cents'] / 100).toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      color: Color(0xFFFFB300),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    onSelected: (value) {
+                      if (value == 'edit') {
+                        editFoodItem(item);
+                      } else if (value == 'delete') {
+                        deleteFoodItem(item);
+                      }
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: 'edit',
+                        child: Text('Edit'),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Delete'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           );
