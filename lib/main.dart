@@ -73,6 +73,115 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  Future<void> addFoodItem() async {
+    nameController.clear();
+    categoryController.clear();
+    priceController.clear();
+
+    final formKey = GlobalKey<FormState>();
+
+    final shouldSave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Add Food Item'),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: nameController,
+                    decoration: const InputDecoration(
+                      labelText: 'Food Name',
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Enter a food name';
+                      }
+                      return null;
+                    },
+                  ),
+                  TextFormField(
+                    controller: categoryController,
+                    decoration: const InputDecoration(
+                      labelText: 'Category',
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Enter a category';
+                      }
+                      return null;
+                    },
+                  ),
+                  TextFormField(
+                    controller: priceController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Price',
+                      prefixText: '\$',
+                    ),
+                    validator: (value) {
+                      final price = double.tryParse(value ?? '');
+
+                      if (price == null || price <= 0) {
+                        return 'Enter a valid price';
+                      }
+
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(dialogContext, true);
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFE53935),
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Add Item'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (shouldSave == true) {
+      final priceCents =
+      (double.parse(priceController.text) * 100).round();
+
+      await DatabaseHelper.instance.insertFoodItem(
+        name: nameController.text.trim(),
+        category: categoryController.text.trim(),
+        priceCents: priceCents,
+      );
+
+      await loadFoodItems();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Food item added successfully'),
+        ),
+      );
+    }
+  }
+
   Future<void> editFoodItem(Map<String, dynamic> item) async {
     nameController.text = item['name'];
     categoryController.text = item['category'];
@@ -173,7 +282,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Food item updated successfully')),
+        const SnackBar(
+          content: Text('Food item updated successfully'),
+        ),
       );
     }
   }
@@ -194,6 +305,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: () => Navigator.pop(dialogContext, true),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
               ),
               child: const Text('Delete'),
             ),
@@ -299,18 +411,35 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const CreatePlanScreen(),
-            ),
-          );
-        },
-        backgroundColor: const Color(0xFFE53935),
-        icon: const Icon(Icons.add),
-        label: const Text('Create Food Plan'),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          FloatingActionButton.extended(
+            heroTag: 'addFoodItem',
+            onPressed: addFoodItem,
+            backgroundColor: const Color(0xFFFFB300),
+            foregroundColor: Colors.black,
+            icon: const Icon(Icons.add),
+            label: const Text('Add Food Item'),
+          ),
+          const SizedBox(height: 12),
+          FloatingActionButton.extended(
+            heroTag: 'createFoodPlan',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const CreatePlanScreen(),
+                ),
+              );
+            },
+            backgroundColor: const Color(0xFFE53935),
+            foregroundColor: Colors.white,
+            icon: const Icon(Icons.add),
+            label: const Text('Create Food Plan'),
+          ),
+        ],
       ),
     );
   }

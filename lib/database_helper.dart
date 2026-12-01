@@ -70,6 +70,21 @@ class DatabaseHelper {
     return await db.query('food_items', orderBy: 'category, name');
   }
 
+  Future<int> insertFoodItem({
+    required String name,
+    required String category,
+    required int priceCents,
+  }) async {
+    final db = await instance.database;
+
+    return await db.insert('food_items', {
+      'name': name,
+      'category': category,
+      'price_cents': priceCents,
+    });
+  }
+
+
   Future<int> updateFoodItem({
     required int id,
     required String name,
@@ -110,7 +125,6 @@ class DatabaseHelper {
     );
   }
 
-
   Future<List<Map<String, dynamic>>> getOrderPlans() async {
     final db = await instance.database;
 
@@ -131,25 +145,22 @@ class DatabaseHelper {
     );
   }
 
-
   Future<List<Map<String, dynamic>>> getOrderPlanItems(int planId) async {
     final db = await instance.database;
 
     return await db.rawQuery('''
-    SELECT
-      food_items.name,
-      food_items.category,
-      food_items.price_cents,
-      order_plan_items.quantity
-    FROM order_plan_items
-    INNER JOIN food_items
-      ON order_plan_items.food_item_id = food_items.id
-    WHERE order_plan_items.order_plan_id = ?
-    ORDER BY food_items.category, food_items.name
-  ''', [planId]);
+      SELECT
+        food_items.name,
+        food_items.category,
+        food_items.price_cents,
+        order_plan_items.quantity
+      FROM order_plan_items
+      INNER JOIN food_items
+        ON order_plan_items.food_item_id = food_items.id
+      WHERE order_plan_items.order_plan_id = ?
+      ORDER BY food_items.category, food_items.name
+    ''', [planId]);
   }
-
-
 
   Future<int> saveOrderPlan({
     required String orderDate,
@@ -177,6 +188,63 @@ class DatabaseHelper {
       }
 
       return planId;
+    });
+  }
+
+  Future<void> updateOrderPlan({
+    required int planId,
+    required String orderDate,
+    required int targetBudget,
+    required int totalCost,
+    required Map<int, int> selectedQuantities,
+  }) async {
+    final db = await instance.database;
+
+    await db.transaction((txn) async {
+      await txn.update(
+        'order_plans',
+        {
+          'order_date': orderDate,
+          'target_budget': targetBudget,
+          'total_cost': totalCost,
+        },
+        where: 'id = ?',
+        whereArgs: [planId],
+      );
+
+      await txn.delete(
+        'order_plan_items',
+        where: 'order_plan_id = ?',
+        whereArgs: [planId],
+      );
+
+      for (final entry in selectedQuantities.entries) {
+        if (entry.value > 0) {
+          await txn.insert('order_plan_items', {
+            'order_plan_id': planId,
+            'food_item_id': entry.key,
+            'quantity': entry.value,
+          });
+        }
+      }
+    });
+  }
+
+  Future<void> deleteOrderPlan(int planId) async {
+    final db = await instance.database;
+
+    await db.transaction((txn) async {
+      await txn.delete(
+        'order_plan_items',
+        where: 'order_plan_id = ?',
+        whereArgs: [planId],
+      );
+
+      await txn.delete(
+        'order_plans',
+        where: 'id = ?',
+        whereArgs: [planId],
+      );
     });
   }
 }

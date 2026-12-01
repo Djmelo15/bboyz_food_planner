@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'database_helper.dart';
 import 'plan_details_screen.dart';
+import 'edit_plan_screen.dart';
 
 class SavedPlansScreen extends StatefulWidget {
   const SavedPlansScreen({super.key});
@@ -26,7 +27,11 @@ class _SavedPlansScreenState extends State<SavedPlansScreen> {
       isLoading = true;
     });
 
-    final savedPlans = await DatabaseHelper.instance.getOrderPlans();
+    final savedPlans = selectedDate == null
+        ? await DatabaseHelper.instance.getOrderPlans()
+        : await DatabaseHelper.instance.getOrderPlansByDate(
+      formatDatabaseDate(selectedDate!),
+    );
 
     if (!mounted) return;
 
@@ -36,24 +41,13 @@ class _SavedPlansScreenState extends State<SavedPlansScreen> {
     });
   }
 
-  Future<void> searchPlansByDate(DateTime date) async {
-    final formattedDate =
-        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  String formatDatabaseDate(DateTime date) {
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
 
-    setState(() {
-      selectedDate = date;
-      isLoading = true;
-    });
-
-    final matchingPlans =
-    await DatabaseHelper.instance.getOrderPlansByDate(formattedDate);
-
-    if (!mounted) return;
-
-    setState(() {
-      plans = matchingPlans;
-      isLoading = false;
-    });
+  String formatDate(String date) {
+    final parts = date.split('-');
+    return '${parts[2]}/${parts[1]}/${parts[0]}';
   }
 
   Future<void> selectDate() async {
@@ -65,7 +59,10 @@ class _SavedPlansScreenState extends State<SavedPlansScreen> {
     );
 
     if (date != null) {
-      await searchPlansByDate(date);
+      setState(() {
+        selectedDate = date;
+      });
+      await loadPlans();
     }
   }
 
@@ -77,9 +74,55 @@ class _SavedPlansScreenState extends State<SavedPlansScreen> {
     await loadPlans();
   }
 
-  String formatDate(String date) {
-    final parts = date.split('-');
-    return '${parts[2]}/${parts[1]}/${parts[0]}';
+  Future<void> editPlan(Map<String, dynamic> plan) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => EditPlanScreen(plan: plan),
+      ),
+    );
+
+    await loadPlans();
+  }
+
+  Future<void> deletePlan(Map<String, dynamic> plan) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Delete Food Plan'),
+          content: Text(
+            'Are you sure you want to delete the food plan for ${formatDate(plan['order_date'])}?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true) return;
+
+    await DatabaseHelper.instance.deleteOrderPlan(plan['id']);
+
+    await loadPlans();
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Food plan deleted successfully')),
+    );
   }
 
   @override
@@ -151,21 +194,44 @@ class _SavedPlansScreenState extends State<SavedPlansScreen> {
                     subtitle: Text(
                       'Budget: \$${(plan['target_budget'] / 100).toStringAsFixed(2)}',
                     ),
-                    trailing: Text(
-                      '\$${(plan['total_cost'] / 100).toStringAsFixed(2)}',
-                      style: const TextStyle(
-                        color: Color(0xFFFFB300),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '\$${(plan['total_cost'] / 100).toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            color: Color(0xFFFFB300),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          onSelected: (value) {
+                            if (value == 'edit') {
+                              editPlan(plan);
+                            } else if (value == 'delete') {
+                              deletePlan(plan);
+                            }
+                          },
+                          itemBuilder: (context) => const [
+                            PopupMenuItem(
+                              value: 'edit',
+                              child: Text('Edit'),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Delete'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                     onTap: () {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) => PlanDetailsScreen(
-                            plan: plan,
-                          ),
+                          builder: (context) =>
+                              PlanDetailsScreen(plan: plan),
                         ),
                       );
                     },
